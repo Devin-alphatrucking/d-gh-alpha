@@ -1,0 +1,14 @@
+node_modules
+./node_modules
+.vite
+dist
+hostinger-public
+hostinger-upload.zip
+.DS_Store
+*.log
+config.bat
+
+# Local environment files (keep real keys out of git)
+.env
+.env.local
+.env.*.local
