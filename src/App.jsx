@@ -129,8 +129,8 @@ function App() {
         <main id="main" tabIndex={-1} className="outline-none">
           <Hero started={loaded} />
           <Suspense fallback={<SectionFallback />}>
-            <GameArcade />
             <Work />
+            <GameArcade />
             <AboutScrolly />
             <Expertise />
             <Skills />

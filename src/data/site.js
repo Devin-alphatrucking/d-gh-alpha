@@ -4,8 +4,8 @@ import { FiGithub, FiLinkedin, FiMail } from 'react-icons/fi'
 
 /** Page chapters in order. `n` is the running folio number shown in section heads and the nav. */
 export const chapters = [
-  { id: 'arcade', label: 'Arcade', n: '01' },
-  { id: 'work', label: 'Work', n: '02' },
+  { id: 'work', label: 'Work', n: '01' },
+  { id: 'arcade', label: 'Arcade', n: '02' },
   { id: 'about', label: 'About', n: '03' },
   { id: 'expertise', label: 'Expertise', n: '04' },
   { id: 'skills', label: 'Stack', n: '05' },
@@ -16,7 +16,7 @@ export const chapters = [
 ]
 
 /** Chapters shown inline in the desktop navbar (the full list lives in the menu). */
-export const primaryNav = ['arcade', 'work', 'about', 'expertise', 'ai-eval'].map((id) => chapters.find((c) => c.id === id))
+export const primaryNav = ['work', 'arcade', 'about', 'expertise', 'ai-eval'].map((id) => chapters.find((c) => c.id === id))
 
 export const chapter = (id) => chapters.find((c) => c.id === id)
 
