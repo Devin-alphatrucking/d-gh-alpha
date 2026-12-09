@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { Toaster } from 'react-hot-toast'
 import Loader from './components/Loader'
 import Navbar from './components/Navbar'
+import MobileDock from './components/MobileDock'
 import ScrollToTop from './components/ScrollToTop'
 import Hero from './components/sections/Hero'
 import { getGsap, prefersReducedMotion } from './lib/gsap'
@@ -143,6 +144,7 @@ function App() {
           <Footer />
         </Suspense>
         <ScrollToTop />
+        <MobileDock />
       </div>
     </MotionProvider>
   )

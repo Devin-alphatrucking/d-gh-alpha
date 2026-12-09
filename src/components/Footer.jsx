@@ -19,7 +19,7 @@ export default function Footer() {
   }, [])
 
   return (
-    <footer ref={ref} className="bg-ink-950 text-[#F6F4EE] relative overflow-hidden noise border-t border-white/10" aria-label="Footer">
+    <footer ref={ref} className="bg-ink-950 text-[#F6F4EE] relative overflow-hidden noise border-t border-white/10 pb-24 md:pb-0" aria-label="Footer">
       <div className="absolute inset-0 bg-blueprint opacity-50" aria-hidden="true" />
       <div className="container-wide relative z-10 pt-14 sm:pt-16">
         <div className="grid md:grid-cols-[1.3fr_1fr_1fr_auto] gap-10">

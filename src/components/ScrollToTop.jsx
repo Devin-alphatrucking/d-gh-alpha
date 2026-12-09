@@ -17,7 +17,7 @@ export default function ScrollToTop() {
       onClick={scrollToTop}
       aria-label="Scroll to top"
       tabIndex={visible ? 0 : -1}
-      className={`fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-40 w-12 h-12 rounded-full bg-ink-950 border border-white/15 flex items-center justify-center text-[#F6F4EE] hover:text-brand-mist shadow-ink transition-[opacity,transform,color] duration-300 ${
+      className={`fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-40 w-12 h-12 rounded-full bg-ink-950 border border-white/15 hidden md:flex items-center justify-center text-[#F6F4EE] hover:text-brand-mist shadow-ink transition-[opacity,transform,color] duration-300 ${
         visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'
       }`}
     >

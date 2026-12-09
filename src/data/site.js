@@ -29,6 +29,14 @@ export const contact = {
   resume: '/Devin_Gundaniya.pdf',
 }
 
+/** Links for the mobile bottom bar. */
+export const dock = {
+  instagram: 'https://instagram.com/devin_patel27',
+  linkedin: 'https://in.linkedin.com/in/devin-gundaniya',
+  phone: '+918866138815',
+  shareUrl: 'https://devingundaniya.com/',
+}
+
 export const socials = [
   { label: 'GitHub', href: 'https://github.com/devinpatel27', icon: FiGithub },
   { label: 'LinkedIn', href: 'https://linkedin.com/in/devin-gundaniya', icon: FiLinkedin },
