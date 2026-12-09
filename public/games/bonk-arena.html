@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#2a1458">
 <title>Bonk Arena</title>
-<meta name="description" content="Play as your own face! Snap a selfie and bonk 7 CPU rivals off a shrinking floating arena.">
+<meta name="description" content="Play as your own face! Snap a selfie and bonk 7 bot rivals off a shrinking floating arena.">
 <style>
   /* ============ Base: candy-arcade theme ============ */
   :root {
@@ -487,16 +487,165 @@
     drawFn(c.getContext('2d'), FACE);
     return c;
   }
-  function randomCartoon(personality) {
-    const o = {
-      bg: pick(['#ffd23f', '#3ee8b5', '#7bc8ff', '#ff9ec7', '#b59cff', '#ffb35e']),
-      skin: pick(SKIN), hair: pick(HAIR), hairStyle: pick(['cap', 'spiky', 'bun', 'curly', 'long', 'none']),
-      eyes: pick(['dot', 'big', 'sleepy', 'dot']), mouth: pick(['grin', 'smile', 'o', 'smirk']),
-      brow: personality === 'aggro' || personality === 'berserk' ? 'angry' : personality === 'cautious' ? 'worried' : pick(['angry', 'none', 'worried']),
-      blush: Math.random() < 0.5, glasses: Math.random() < 0.2
-    };
-    return makeFaceCanvas((g, S) => drawCartoonFace(g, S, o));
+  /* ---------- Rival portraits: richer illustrated faces (still clearly drawn, never photos) ---------- */
+  const R_SKIN = ['#f1c6a0', '#e6b48c', '#d9a077', '#c98c60', '#b5764b', '#9c6340', '#82502f'];
+  const R_HAIR = ['#151010', '#1e1410', '#2a1a12', '#3a2416'];
+  const R_SHIRT = ['#3e6bfe', '#00a6a6', '#e85d75', '#f2a33a', '#6c5ce7', '#2d9c5b', '#e0e0e0', '#1f2a44', '#c0392b'];
+  const R_BG = [['#ffe9a8', '#ffc94d'], ['#c6f6ea', '#5fd3b5'], ['#d6e8ff', '#7bb0ff'], ['#ffd9e6', '#ff8fb1'], ['#e6dcff', '#a58bff'], ['#ffe0c7', '#ffa96b']];
+  const shade = (hex, amt) => {
+    const n = parseInt(hex.slice(1), 16);
+    const f = (v) => clamp(Math.round(v + amt * (amt > 0 ? 255 - v : v)), 0, 255);
+    return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
+  };
+
+  function drawRival(g, S, o) {
+    const cx = S / 2, hy = S * 0.5, hrx = S * 0.27, hry = S * 0.33;
+    g.save();
+    g.beginPath(); g.arc(cx, S / 2, S / 2, 0, TAU); g.clip();
+    // soft studio backdrop
+    const bg = g.createRadialGradient(cx, S * 0.35, S * 0.1, cx, S * 0.5, S * 0.75);
+    bg.addColorStop(0, o.bg[0]); bg.addColorStop(1, o.bg[1]);
+    g.fillStyle = bg; g.fillRect(0, 0, S, S);
+
+    // hair that falls behind the head (long styles)
+    g.fillStyle = o.hair;
+    if (o.hairStyle === 'long' || o.hairStyle === 'braid') {
+      g.beginPath(); g.ellipse(cx, hy + S * 0.04, hrx + S * 0.07, hry + S * 0.06, 0, 0, TAU); g.fill();
+      g.fillRect(cx - hrx - S * 0.07, hy, (hrx + S * 0.07) * 2, S * 0.42);
+    }
+
+    // shoulders + neck
+    g.fillStyle = o.shirt; g.beginPath(); g.ellipse(cx, S * 1.05, S * 0.44, S * 0.28, 0, 0, TAU); g.fill();
+    g.fillStyle = shade(o.shirt, -0.25); g.beginPath(); g.moveTo(cx - S * 0.1, S * 0.8); g.lineTo(cx, S * 0.92); g.lineTo(cx + S * 0.1, S * 0.8); g.closePath(); g.fill();
+    g.fillStyle = shade(o.skin, -0.12); g.fillRect(cx - S * 0.075, S * 0.7, S * 0.15, S * 0.16);
+    g.fillStyle = o.skin; g.beginPath(); g.moveTo(cx - S * 0.075, S * 0.8); g.lineTo(cx, S * 0.9); g.lineTo(cx + S * 0.075, S * 0.8); g.closePath(); g.fill();
+
+    // ears
+    g.fillStyle = shade(o.skin, -0.06);
+    for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * hrx, hy + S * 0.03, S * 0.04, S * 0.065, 0, 0, TAU); g.fill(); }
+    if (o.earrings) { g.fillStyle = '#f5c542'; for (const s of [-1, 1]) { g.beginPath(); g.arc(cx + s * (hrx + S * 0.005), hy + S * 0.1, S * 0.018, 0, TAU); g.fill(); } }
+
+    // head with soft shading
+    const sk = g.createRadialGradient(cx - S * 0.08, hy - S * 0.1, S * 0.04, cx, hy, hry * 1.1);
+    sk.addColorStop(0, shade(o.skin, 0.12)); sk.addColorStop(0.65, o.skin); sk.addColorStop(1, shade(o.skin, -0.18));
+    g.fillStyle = sk; g.beginPath(); g.ellipse(cx, hy, hrx, hry, 0, 0, TAU); g.fill();
+
+    // stubble / beard along the jaw
+    if (o.beard) {
+      // stubble follows the jawline: clipped to the head, with a curved top edge that dips around the mouth
+      g.save();
+      g.beginPath(); g.ellipse(cx, hy, hrx, hry, 0, 0, TAU); g.clip();
+      g.fillStyle = 'rgba(30,20,16,0.22)';
+      g.beginPath();
+      g.moveTo(cx - hrx, hy + S * 0.04);
+      g.quadraticCurveTo(cx - hrx * 0.55, hy + S * 0.2, cx - S * 0.05, hy + S * 0.14);
+      g.quadraticCurveTo(cx, hy + S * 0.12, cx + S * 0.05, hy + S * 0.14);
+      g.quadraticCurveTo(cx + hrx * 0.55, hy + S * 0.2, cx + hrx, hy + S * 0.04);
+      g.lineTo(cx + hrx, hy + hry); g.lineTo(cx - hrx, hy + hry); g.closePath(); g.fill();
+      g.restore();
+    }
+
+    // front hair
+    g.fillStyle = o.hair;
+    const top = () => { g.beginPath(); g.ellipse(cx, hy - S * 0.13, hrx + S * 0.025, hry * 0.68, 0, Math.PI, TAU); g.fill(); };
+    if (o.hairStyle === 'short') {
+      top(); g.beginPath(); g.ellipse(cx, hy - S * 0.15, hrx * 0.95, S * 0.07, 0, 0, Math.PI); g.fill();
+    } else if (o.hairStyle === 'side') {
+      top(); g.beginPath(); g.moveTo(cx - hrx - S * 0.02, hy - S * 0.1); g.quadraticCurveTo(cx - S * 0.05, hy - S * 0.24, cx + hrx + S * 0.02, hy - S * 0.08); g.quadraticCurveTo(cx + S * 0.02, hy - S * 0.15, cx - hrx * 0.6, hy - S * 0.04); g.closePath(); g.fill();
+    } else if (o.hairStyle === 'quiff') {
+      top(); g.beginPath(); g.ellipse(cx + S * 0.03, hy - S * 0.3, S * 0.17, S * 0.09, -0.25, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(cx, hy - S * 0.15, hrx * 0.95, S * 0.06, 0, 0, Math.PI); g.fill();
+    } else if (o.hairStyle === 'curly') {
+      for (let i = 0; i < 11; i++) { const a = Math.PI + (i / 10) * Math.PI; g.beginPath(); g.arc(cx + Math.cos(a) * (hrx + S * 0.01), hy - S * 0.08 + Math.sin(a) * hry * 0.72, S * 0.07, 0, TAU); g.fill(); }
+      g.beginPath(); g.ellipse(cx, hy - S * 0.16, hrx, S * 0.11, 0, 0, TAU); g.fill();
+    } else if (o.hairStyle === 'long' || o.hairStyle === 'braid') {
+      top();
+      g.strokeStyle = shade(o.skin, -0.25); g.lineWidth = S * 0.012; g.beginPath(); g.moveTo(cx, hy - hry - S * 0.02); g.lineTo(cx, hy - S * 0.2); g.stroke();
+      g.beginPath(); g.ellipse(cx - hrx * 0.55, hy - S * 0.16, hrx * 0.55, S * 0.07, 0.35, 0, TAU); g.ellipse(cx + hrx * 0.55, hy - S * 0.16, hrx * 0.55, S * 0.07, -0.35, 0, TAU); g.fill();
+      if (o.hairStyle === 'braid') { for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(cx + hrx + S * 0.05, hy + S * 0.05 + i * S * 0.08, S * 0.045, S * 0.05, 0, 0, TAU); g.fill(); } }
+    } else if (o.hairStyle === 'bob') {
+      top(); for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * (hrx - S * 0.01), hy + S * 0.02, S * 0.07, hry * 0.7, 0, 0, TAU); g.fill(); }
+      g.beginPath(); g.ellipse(cx, hy - S * 0.16, hrx, S * 0.08, 0, 0, Math.PI); g.fill();
+    } else if (o.hairStyle === 'bun') {
+      top(); g.beginPath(); g.arc(cx, hy - hry - S * 0.05, S * 0.09, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(cx, hy - S * 0.17, hrx * 0.95, S * 0.06, 0, 0, Math.PI); g.fill();
+    }
+
+    // brows (expression)
+    const ey = hy + S * 0.01, ex = S * 0.105;
+    g.strokeStyle = o.hair; g.lineCap = 'round'; g.lineWidth = S * 0.024;
+    for (const s of [-1, 1]) {
+      const x = cx + s * ex;
+      let inner = 0, outer = 0;
+      if (o.mood === 'angry') inner = S * 0.025;
+      if (o.mood === 'worried') inner = -S * 0.025;
+      if (o.mood === 'sly' && s === 1) outer = -S * 0.02;
+      g.beginPath(); g.moveTo(x - s * S * 0.05, ey - S * 0.075 + inner); g.quadraticCurveTo(x, ey - S * 0.1, x + s * S * 0.055, ey - S * 0.07 + outer); g.stroke();
+    }
+
+    // almond eyes with brown irises
+    for (const s of [-1, 1]) {
+      const x = cx + s * ex;
+      g.fillStyle = '#fbf7f2'; g.beginPath(); g.moveTo(x - S * 0.05, ey); g.quadraticCurveTo(x, ey - S * 0.04, x + S * 0.05, ey); g.quadraticCurveTo(x, ey + S * 0.03, x - S * 0.05, ey); g.fill();
+      g.fillStyle = o.iris; g.beginPath(); g.arc(x + S * 0.005, ey - S * 0.002, S * 0.024, 0, TAU); g.fill();
+      g.fillStyle = '#120c0a'; g.beginPath(); g.arc(x + S * 0.005, ey - S * 0.002, S * 0.011, 0, TAU); g.fill();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x + S * 0.014, ey - S * 0.012, S * 0.007, 0, TAU); g.fill();
+      g.strokeStyle = '#1a110d'; g.lineWidth = S * 0.012; g.beginPath(); g.moveTo(x - S * 0.052, ey + S * 0.002); g.quadraticCurveTo(x, ey - S * 0.045, x + S * 0.052, ey - S * 0.004); g.stroke();
+    }
+    if (o.glasses) {
+      g.strokeStyle = '#1d1a24'; g.lineWidth = S * 0.014;
+      for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * ex, ey, S * 0.072, S * 0.055, 0, 0, TAU); g.stroke(); }
+      g.beginPath(); g.moveTo(cx - ex + S * 0.072, ey); g.lineTo(cx + ex - S * 0.072, ey); g.stroke();
+    }
+    if (o.bindi) { g.fillStyle = '#c8102e'; g.beginPath(); g.arc(cx, ey - S * 0.085, S * 0.014, 0, TAU); g.fill(); }
+
+    // nose
+    g.strokeStyle = shade(o.skin, -0.3); g.lineWidth = S * 0.012;
+    g.beginPath(); g.moveTo(cx - S * 0.01, ey + S * 0.03); g.quadraticCurveTo(cx - S * 0.03, ey + S * 0.1, cx - S * 0.025, ey + S * 0.115); g.quadraticCurveTo(cx, ey + S * 0.13, cx + S * 0.025, ey + S * 0.115); g.stroke();
+
+    // mouth (expression) + optional moustache
+    const my = hy + S * 0.19;
+    g.fillStyle = shade(o.skin, -0.42);
+    if (o.mood === 'grin') {
+      g.beginPath(); g.moveTo(cx - S * 0.075, my - S * 0.01); g.quadraticCurveTo(cx, my + S * 0.08, cx + S * 0.075, my - S * 0.01); g.closePath(); g.fill();
+      g.fillStyle = '#fffaf2'; g.beginPath(); g.moveTo(cx - S * 0.065, my - S * 0.005); g.quadraticCurveTo(cx, my + S * 0.02, cx + S * 0.065, my - S * 0.005); g.closePath(); g.fill();
+    } else if (o.mood === 'sly' || o.mood === 'angry') {
+      g.strokeStyle = shade(o.skin, -0.45); g.lineWidth = S * 0.018;
+      g.beginPath(); g.moveTo(cx - S * 0.055, my + S * 0.01); g.quadraticCurveTo(cx + S * 0.01, my + S * 0.03, cx + S * 0.065, my - S * 0.015); g.stroke();
+    } else if (o.mood === 'worried') {
+      g.beginPath(); g.ellipse(cx, my + S * 0.01, S * 0.025, S * 0.02, 0, 0, TAU); g.fill();
+    } else {
+      g.strokeStyle = shade(o.skin, -0.45); g.lineWidth = S * 0.018;
+      g.beginPath(); g.moveTo(cx - S * 0.06, my); g.quadraticCurveTo(cx, my + S * 0.05, cx + S * 0.06, my); g.stroke();
+    }
+    if (o.moustache) {
+      g.fillStyle = o.hair;
+      g.beginPath(); g.moveTo(cx, my - S * 0.03); g.quadraticCurveTo(cx - S * 0.05, my - S * 0.05, cx - S * 0.075, my - S * 0.005); g.quadraticCurveTo(cx - S * 0.04, my - S * 0.02, cx, my - S * 0.015);
+      g.quadraticCurveTo(cx + S * 0.04, my - S * 0.02, cx + S * 0.075, my - S * 0.005); g.quadraticCurveTo(cx + S * 0.05, my - S * 0.05, cx, my - S * 0.03); g.fill();
+    }
+    // a touch of cheek warmth
+    g.fillStyle = 'rgba(214,90,80,0.12)';
+    for (const s of [-1, 1]) { g.beginPath(); g.arc(cx + s * S * 0.15, hy + S * 0.1, S * 0.045, 0, TAU); g.fill(); }
+    g.restore();
   }
+
+  function randomRival(personality, gender) {
+    const male = gender === 'm';
+    const mood = personality === 'aggro' ? 'angry' : personality === 'berserk' ? 'grin' : personality === 'cautious' ? 'worried' : personality === 'sneaky' ? 'sly' : 'smile';
+    const o = {
+      bg: pick(R_BG), skin: pick(R_SKIN), hair: pick(R_HAIR), shirt: pick(R_SHIRT),
+      iris: pick(['#4a2c1a', '#5b3a22', '#3b2416', '#6b4a2b']),
+      hairStyle: male ? pick(['short', 'side', 'quiff', 'curly']) : pick(['long', 'braid', 'bob', 'bun']),
+      mood: Math.random() < 0.25 ? 'smile' : mood,
+      moustache: male && Math.random() < 0.45,
+      beard: male && Math.random() < 0.35,
+      bindi: !male && Math.random() < 0.4,
+      earrings: !male && Math.random() < 0.6,
+      glasses: Math.random() < 0.2
+    };
+    return makeFaceCanvas((g, S) => drawRival(g, S, o));
+  }
+
   const defaultPlayerFace = () => makeFaceCanvas((g, S) => drawCartoonFace(g, S, { bg: '#ffd23f', skin: '#f0bf98', hair: '#2b1d16', hairStyle: 'spiky', eyes: 'big', mouth: 'grin', brow: 'none', blush: true, glasses: false }));
 
   // Player face as a canvas (from saved data URL or default cartoon)
@@ -687,7 +836,13 @@
   /* =========================================================
    *  Game state
    * ========================================================= */
-  const BOT_NAMES = ['Rex', 'Mochi', 'Zara', 'Bolt', 'Pip', 'Nova', 'Taro', 'Kiki', 'Bruno', 'Luna', 'Ziggy', 'Coco', 'Juno', 'Yuki', 'Ollie', 'Mango', 'Pixel', 'Waffles'];
+  // Rival names (Indian first names), with a gender hint used only to pick a matching drawn portrait.
+  const BOT_NAMES = [
+    ['Aarav', 'm'], ['Rohan', 'm'], ['Kabir', 'm'], ['Vihaan', 'm'], ['Arjun', 'm'], ['Karan', 'm'], ['Aditya', 'm'],
+    ['Ishaan', 'm'], ['Dev', 'm'], ['Rahul', 'm'], ['Yash', 'm'], ['Neel', 'm'], ['Harsh', 'm'], ['Sid', 'm'],
+    ['Priya', 'f'], ['Ananya', 'f'], ['Isha', 'f'], ['Meera', 'f'], ['Diya', 'f'], ['Saanvi', 'f'], ['Kavya', 'f'],
+    ['Riya', 'f'], ['Nisha', 'f'], ['Pooja', 'f'], ['Tara', 'f'], ['Aditi', 'f'], ['Neha', 'f'], ['Zoya', 'f'],
+  ];
   const COLORS = ['#ff3d7f', '#3ee8b5', '#7bc8ff', '#b59cff', '#ff9a3d', '#f06292', '#6fe36b', '#ff6b6b'];
   const PERSONALITIES = ['aggro', 'sneaky', 'cautious', 'berserk'];
 
@@ -701,9 +856,9 @@
   let best = parseInt(storage.get(K.best, '0'), 10) || 0;
   const STAGES = [{ t: 14, k: 0.82 }, { t: 26, k: 0.66 }, { t: 37, k: 0.52 }, { t: 47, k: 0.4 }, { t: 55, k: 0.3 }];
 
-  function makeFighter(isPlayer, i, name) {
+  function makeFighter(isPlayer, i, name, gender) {
     const personality = isPlayer ? null : PERSONALITIES[i % 4];
-    const face = isPlayer ? playerFace : randomCartoon(personality);
+    const face = isPlayer ? playerFace : randomRival(personality, gender);
     return {
       id: i, isPlayer, name, personality, face, faceURL: isPlayer ? playerFaceURL : face.toDataURL(),
       color: isPlayer ? '#ffd23f' : COLORS[i % COLORS.length], total: 0, kos: 0, wins: 0, row: null, shownScore: -1
@@ -714,7 +869,7 @@
     const names = shuffle(BOT_NAMES.slice());
     const r = [];
     if (withPlayer) r.push(makeFighter(true, 0, playerName));
-    while (r.length < 8) r.push(makeFighter(false, r.length, names[r.length]));
+    while (r.length < 8) { const [n, gender] = names[r.length]; r.push(makeFighter(false, r.length, n, gender)); }
     return r;
   }
 
@@ -792,7 +947,7 @@
       const img = document.createElement('img'); img.src = f.faceURL; img.alt = '';
       const rk = document.createElement('span'); rk.className = 'rk';
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = f.isPlayer ? f.name : f.name;
-      if (!f.isPlayer) { const t = document.createElement('small'); t.textContent = 'CPU'; nm.appendChild(t); }
+      if (!f.isPlayer) { const t = document.createElement('small'); t.textContent = 'BOT'; nm.appendChild(t); }
       const ko = document.createElement('span'); ko.className = 'ko';
       const sc = document.createElement('span'); sc.className = 'sc';
       row.append(rk, img, nm, ko, sc);
