@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f1630">
+<title>Color Sort</title>
+<meta name="description" content="A calm color-sorting puzzle. Tap a tube, tap another to pour, and sort every color into its own tube. New levels get trickier.">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0f1630; color: #fff;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent; touch-action: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .top { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 0; right: 0; z-index: 5; text-align: center; pointer-events: none; }
+  .lvl { font-size: 13px; letter-spacing: .3em; opacity: .65; }
+  .lvlnum { font-size: 40px; font-weight: 900; line-height: 1.05; }
+  .moves { font-size: 13px; opacity: .6; margin-top: 2px; }
+  .icon { position: fixed; z-index: 6; top: max(14px, env(safe-area-inset-top)); right: 14px; width: 42px; height: 42px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; font-size: 18px; cursor: pointer; }
+  .bar { position: fixed; z-index: 6; left: 50%; translate: -50% 0; bottom: max(22px, env(safe-area-inset-bottom)); display: flex; gap: 10px; }
+  .tool { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 70px; padding: 10px 12px; border-radius: 18px; border: 1px solid rgba(255,255,255,.18);
+    background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: 11px; font-weight: 800; letter-spacing: .08em; cursor: pointer; }
+  .tool b { font-size: 20px; line-height: 1; }
+  .tool:disabled { opacity: .35; }
+  .tool:active { transform: scale(.95); }
+  .screen { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 22px; background: rgba(5,8,20,.55);
+    opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s linear .35s; }
+  .screen.show { opacity: 1; visibility: visible; transition: opacity .35s; }
+  .card { width: min(340px, 92vw); padding: 26px 22px; border-radius: 28px; text-align: center; background: linear-gradient(160deg, #1d2754, #121a3a);
+    border: 1px solid rgba(255,255,255,.14); box-shadow: 0 30px 80px rgba(0,0,0,.5); transform: translateY(20px) scale(.92); transition: transform .5s cubic-bezier(.2,1.5,.4,1); }
+  .screen.show .card { transform: none; }
+  .title { font-size: 50px; font-weight: 900; line-height: .95; }
+  .title span { display: block; background: linear-gradient(90deg, #ff6b8b, #ffd166, #4ade80, #60a5fa, #c084fc); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { margin-top: 10px; font-size: 15px; opacity: .8; line-height: 1.45; }
+  .stars { font-size: 40px; margin: 8px 0; letter-spacing: 6px; }
+  .btn { width: 100%; margin-top: 12px; padding: 14px; border-radius: 16px; border: 0; cursor: pointer; font: inherit; font-weight: 900; font-size: 16px; letter-spacing: .06em; }
+  .btn.main { background: linear-gradient(90deg, #60a5fa, #c084fc); color: #fff; box-shadow: 0 10px 30px -8px rgba(96,165,250,.8); }
+  .btn.ghost { background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.2); }
+  .btn:active { transform: scale(.97); }
+  .toast { position: fixed; left: 50%; top: 110px; translate: -50% 0; z-index: 20; padding: 10px 16px; border-radius: 12px; background: #fff; color: #111; font-weight: 800;
+    font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="top"><div class="lvl">LEVEL</div><div class="lvlnum" id="lvl">1</div><div class="moves" id="moves">0 moves</div></div>
+<button class="icon" id="mute" aria-label="Toggle sound">🔊</button>
+<div class="bar">
+  <button class="tool" id="undoBtn"><b>↶</b>UNDO <span id="undoLeft">5</span></button>
+  <button class="tool" id="addBtn"><b>＋</b>TUBE</button>
+  <button class="tool" id="restartBtn"><b>⟲</b>RESTART</button>
+</div>
+
+<div class="screen show" id="menu">
+  <div class="card">
+    <div class="title">COLOR<span>SORT</span></div>
+    <div class="sub">Tap a tube, then tap another to pour.<br>Sort every color into its own tube.</div>
+    <button class="btn main" id="playBtn">PLAY</button>
+  </div>
+</div>
+
+<div class="screen" id="win">
+  <div class="card">
+    <div class="sub" style="margin:0;letter-spacing:.25em;font-weight:900">LEVEL <span id="winLvl">1</span> CLEAR</div>
+    <div class="stars" id="stars">⭐⭐⭐</div>
+    <div class="sub" id="winLine"></div>
+    <button class="btn main" id="nextBtn">NEXT LEVEL</button>
+    <button class="btn ghost" id="shareBtn">📸 SHARE TO STORY</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const randInt = (n) => (Math.random() * n) | 0;
+  const TAU = Math.PI * 2, CAP = 4;
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, String(v)); } catch { /* storage unavailable */ } },
+  };
+  const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 1800); };
+
+  /* ---------------- Sound ---------------- */
+  let ac = null, muted = store.get('sort_muted', '0') === '1';
+  const unlock = () => { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { ac = null; } } if (ac && ac.state === 'suspended') ac.resume(); };
+  function tone(f, d, type = 'sine', v = 0.12, slide) {
+    if (!ac || muted) return;
+    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + d + 0.02);
+  }
+  const sfx = {
+    lift: () => tone(660, 0.08, 'sine', 0.08, 880),
+    drop: (k) => tone(520 + k * 60, 0.1, 'triangle', 0.1),
+    no: () => tone(160, 0.15, 'square', 0.05),
+    full: () => [784, 988, 1175].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'sine', 0.1), i * 60)),
+    win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => tone(f, 0.3, 'triangle', 0.12), i * 90)),
+  };
+  $('mute').textContent = muted ? '🔇' : '🔊';
+  $('mute').addEventListener('click', () => { unlock(); muted = !muted; store.set('sort_muted', muted ? '1' : '0'); $('mute').textContent = muted ? '🔇' : '🔊'; });
+
+  const COLORS = ['#ff5c7a', '#ffb020', '#ffe14d', '#3ddc84', '#22c3e6', '#4f7bff', '#a66bff', '#ff7ad9', '#8b5a3c', '#e8e8f0'];
+
+  /* ---------------- Level generation (always solvable) ---------------- */
+  // Start from the solved state and apply random *reverse* moves. Every reverse move can be undone by
+  // a legal forward move, so the result is guaranteed to be solvable.
+  function generate(level) {
+    const k = Math.min(4 + Math.floor((level - 1) / 2), COLORS.length);
+    const n = k + 2;
+    let bestT = null, bestMix = -1;
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const t = [];
+      for (let c = 0; c < k; c++) t.push(Array(CAP).fill(c));
+      t.push([], []);
+      for (let s = 0; s < 1400 + k * 200; s++) {
+        const q = randInt(n), p = randInt(n);
+        if (p === q || !t[q].length || t[p].length >= CAP) continue;
+        const c = t[q][t[q].length - 1];
+        const after = t[q].length - 1;
+        if (after > 0 && t[q][after - 1] !== c) continue; // forward move back must be legal
+        t[q].pop(); t[p].push(c);
+      }
+      let mix = 0;
+      for (const tube of t) for (let i = 1; i < tube.length; i++) if (tube[i] !== tube[i - 1]) mix++;
+      const sorted = t.filter((tube) => tube.length === CAP && tube.every((c) => c === tube[0])).length;
+      const score = mix - sorted * 3;
+      if (score > bestMix) { bestMix = score; bestT = t; }
+      if (mix >= k * 2 && sorted === 0) break;
+    }
+    return bestT;
+  }
+
+  /* ---------------- State ---------------- */
+  let level = parseInt(store.get('sort_level', '1'), 10) || 1;
+  let tubes = [], history = [], sel = -1, moves = 0, undoLeft = 5, addedTube = false, busy = 0, flying = [], parts = [], shakeT = {}, t = 0, doneTubes = new Set(), state = 'menu';
+  let layout = [];
+
+  function startLevel() {
+    tubes = generate(level); history = []; sel = -1; moves = 0; undoLeft = 5; addedTube = false; flying = []; parts = []; doneTubes = new Set();
+    tubes.forEach((tb, i) => { if (tb.length === CAP && tb.every((c) => c === tb[0])) doneTubes.add(i); });
+    $('lvl').textContent = level; updateUI(); doLayout();
+  }
+  function updateUI() {
+    $('moves').textContent = `${moves} move${moves === 1 ? '' : 's'}`;
+    $('undoLeft').textContent = undoLeft;
+    $('undoBtn').disabled = !history.length || undoLeft <= 0;
+    $('addBtn').disabled = addedTube;
+  }
+
+  /* ---------------- Layout ---------------- */
+  const cv = $('c'), ctx = cv.getContext('2d');
+  let DPR = 1, CW = 0, CH = 0, TW = 52, BALL = 20, TH = 0;
+  function resize() { DPR = Math.min(2, devicePixelRatio || 1); CW = innerWidth; CH = innerHeight; cv.width = CW * DPR; cv.height = CH * DPR; doLayout(); }
+  function doLayout() {
+    if (!tubes.length) return;
+    const n = tubes.length;
+    const availH = CH - 230, availW = CW - 24;
+    const perRow = Math.min(n, Math.max(3, Math.ceil(n / (n > 7 ? 2 : 1))));
+    const rows = Math.ceil(n / perRow);
+    TW = Math.min(64, (availW / perRow) * 0.78);
+    BALL = TW * 0.38;
+    TH = BALL * 2 * CAP + BALL * 1.1;
+    const scale = Math.min(1, (availH / rows - 30) / TH);
+    if (scale < 1) { TW *= scale; BALL *= scale; TH *= scale; }
+    const gapX = Math.min(28, (availW - perRow * TW) / Math.max(1, perRow));
+    layout = [];
+    const totalH = rows * TH + (rows - 1) * 40;
+    const startY = 120 + (CH - 230 - totalH) / 2 + 30;
+    for (let i = 0; i < n; i++) {
+      const row = Math.floor(i / perRow), inRow = Math.min(perRow, n - row * perRow), col = i % perRow;
+      const rowW = inRow * TW + (inRow - 1) * gapX;
+      layout.push({ x: (CW - rowW) / 2 + col * (TW + gapX), y: startY + row * (TH + 40) });
+    }
+  }
+  addEventListener('resize', resize); resize();
+  const slotPos = (ti, slot) => { const L = layout[ti]; return { x: L.x + TW / 2, y: L.y + TH - BALL * 1.05 - slot * BALL * 2 }; };
+
+  /* ---------------- Moves ---------------- */
+  const topRun = (tb) => { if (!tb.length) return 0; const c = tb[tb.length - 1]; let n = 0; for (let i = tb.length - 1; i >= 0 && tb[i] === c; i--) n++; return n; };
+  function canPour(a, b) {
+    const A = tubes[a], B = tubes[b];
+    if (!A.length || B.length >= CAP) return false;
+    return !B.length || B[B.length - 1] === A[A.length - 1];
+  }
+  function pour(a, b) {
+    const A = tubes[a], B = tubes[b];
+    const count = Math.min(topRun(A), CAP - B.length);
+    history.push(tubes.map((tb) => tb.slice()));
+    for (let k = 0; k < count; k++) {
+      const c = A.pop();
+      const from = slotPos(a, A.length), to = slotPos(b, B.length);
+      B.push(c);
+      flying.push({ c, from: { x: from.x, y: layout[a].y - BALL * 1.6 }, to, t: -k * 0.07, target: b, slot: B.length - 1 });
+      setTimeout(() => sfx.drop(k), 180 + k * 70);
+    }
+    busy = 0.28 + count * 0.07; moves++;
+    updateUI();
+    setTimeout(checkTubes, (busy + 0.05) * 1000);
+  }
+  function checkTubes() {
+    tubes.forEach((tb, i) => {
+      const full = tb.length === CAP && tb.every((c) => c === tb[0]);
+      if (full && !doneTubes.has(i)) { doneTubes.add(i); sfx.full(); confetti(i); }
+      if (!full) doneTubes.delete(i);
+    });
+    if (tubes.every((tb) => !tb.length || (tb.length === CAP && tb.every((c) => c === tb[0])))) win();
+  }
+  function confetti(i) {
+    const L = layout[i], c = COLORS[tubes[i][0]];
+    for (let k = 0; k < 22; k++) { const a = rand(-Math.PI, 0), s = rand(80, 260); parts.push({ x: L.x + TW / 2, y: L.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0, max: rand(0.6, 1), c: Math.random() < 0.5 ? c : '#fff', r: rand(2, 5) }); }
+  }
+  function win() {
+    state = 'won'; sfx.win();
+    for (let i = 0; i < tubes.length; i++) if (tubes[i].length) confetti(i);
+    const balls = tubes.reduce((s, tb) => s + tb.length, 0);
+    const par = Math.round(balls * 0.75);
+    const stars = moves <= par ? 3 : moves <= par * 1.4 ? 2 : 1;
+    setTimeout(() => {
+      $('winLvl').textContent = level;
+      $('stars').textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
+      $('winLine').textContent = `Solved in ${moves} moves${addedTube ? ' (with an extra tube)' : ''}.`;
+      $('win').classList.add('show');
+    }, 700);
+  }
+
+  function tap(x, y) {
+    if (state !== 'play' || busy > 0) return;
+    const i = layout.findIndex((L) => x >= L.x - 8 && x <= L.x + TW + 8 && y >= L.y - BALL * 3 && y <= L.y + TH + 10);
+    if (i < 0) { sel = -1; return; }
+    if (sel < 0) {
+      if (!tubes[i].length || doneTubes.has(i)) { shakeT[i] = 0.35; sfx.no(); return; }
+      sel = i; sfx.lift(); return;
+    }
+    if (sel === i) { sel = -1; return; }
+    if (canPour(sel, i)) { const a = sel; sel = -1; pour(a, i); }
+    else { shakeT[i] = 0.35; sfx.no(); if (tubes[i].length && !doneTubes.has(i)) { sel = i; sfx.lift(); } else sel = -1; }
+  }
+
+  /* ---------------- Draw ---------------- */
+  const ease = (k) => 1 - Math.pow(1 - k, 3);
+  function drawBall(x, y, c, r = BALL) {
+    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.15, x, y, r);
+    g.addColorStop(0, '#ffffffcc'); g.addColorStop(0.25, COLORS[c]); g.addColorStop(1, shadeOf(COLORS[c]));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 0.92, 0, TAU); ctx.fill();
+  }
+  const shadeCache = {};
+  function shadeOf(hex) { if (shadeCache[hex]) return shadeCache[hex]; const n = parseInt(hex.slice(1), 16); const d = (v) => Math.round(v * 0.6); return (shadeCache[hex] = `rgb(${d(n >> 16 & 255)},${d(n >> 8 & 255)},${d(n & 255)})`); }
+
+  function draw(dt) {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const bg = ctx.createLinearGradient(0, 0, 0, CH); bg.addColorStop(0, '#16204a'); bg.addColorStop(1, '#0b1026');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, CW, CH);
+    // soft colour glows
+    ['#ff5c7a', '#22c3e6', '#a66bff'].forEach((c, i) => { const g = ctx.createRadialGradient(CW * (0.2 + i * 0.3), CH * (0.25 + (i % 2) * 0.5), 0, CW * (0.2 + i * 0.3), CH * (0.25 + (i % 2) * 0.5), CW * 0.6); g.addColorStop(0, c + '22'); g.addColorStop(1, c + '00'); ctx.fillStyle = g; ctx.fillRect(0, 0, CW, CH); });
+    if (!tubes.length) return;
+
+    const flyingTo = new Set(flying.map((f) => `${f.target}:${f.slot}`));
+    tubes.forEach((tb, i) => {
+      const L = layout[i];
+      let sx = 0;
+      if (shakeT[i] > 0) { shakeT[i] -= dt; sx = Math.sin(shakeT[i] * 60) * 5 * (shakeT[i] / 0.35); }
+      const x = L.x + sx, y = L.y, done = doneTubes.has(i);
+      // glass tube
+      ctx.save();
+      ctx.fillStyle = done ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)';
+      ctx.strokeStyle = sel === i ? '#fff' : done ? COLORS[tb[0]] : 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = sel === i ? 3 : 2.2;
+      const r = TW / 2;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + TH - r); ctx.arc(x + r, y + TH - r, r, Math.PI, 0, true); ctx.lineTo(x + TW, y);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x + TW * 0.18, y + 6, TW * 0.1, TH - r - 10);
+      if (done) { ctx.fillStyle = '#c9a06b'; ctx.fillRect(x - 3, y - 10, TW + 6, 12); }
+      ctx.restore();
+      tb.forEach((c, s) => {
+        if (flyingTo.has(`${i}:${s}`)) return;
+        let p = slotPos(i, s); p = { x: p.x + sx, y: p.y };
+        if (sel === i && s === tb.length - 1) p.y = L.y - BALL * 1.6 + Math.sin(t * 8) * 3;
+        drawBall(p.x, p.y, c);
+      });
+    });
+
+    // flying balls (arc from source top to target slot)
+    for (const f of flying) {
+      f.t += dt;
+      const k = Math.max(0, Math.min(1, f.t / 0.28)), e = ease(k);
+      const topY = Math.min(f.from.y, layout[f.target].y - BALL * 1.6) - 30;
+      const x = f.from.x + (f.to.x - f.from.x) * e;
+      const y = k < 0.5 ? f.from.y + (topY - f.from.y) * (k * 2) : topY + (f.to.y - topY) * ((k - 0.5) * 2);
+      drawBall(x, y, f.c);
+    }
+    flying = flying.filter((f) => f.t < 0.28);
+    for (const p of parts) { p.life += dt; p.vy += 500 * dt; p.x += p.vx * dt; p.y += p.vy * dt; ctx.globalAlpha = 1 - p.life / p.max; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); }
+    ctx.globalAlpha = 1; parts = parts.filter((p) => p.life < p.max);
+  }
+
+  let last = performance.now();
+  function frame(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt; busy = Math.max(0, busy - dt); draw(dt); requestAnimationFrame(frame); }
+  requestAnimationFrame(frame);
+
+  /* ---------------- Input & buttons ---------------- */
+  cv.addEventListener('pointerdown', (e) => { unlock(); tap(e.clientX, e.clientY); });
+  $('playBtn').addEventListener('click', () => { unlock(); state = 'play'; $('menu').classList.remove('show'); startLevel(); });
+  $('nextBtn').addEventListener('click', () => { level++; store.set('sort_level', level); $('win').classList.remove('show'); state = 'play'; startLevel(); });
+  $('restartBtn').addEventListener('click', () => { if (state !== 'play' || !history.length) return; tubes = history[0]; history = []; moves = 0; sel = -1; doneTubes = new Set(); undoLeft = 5; updateUI(); doLayout(); checkTubes(); });
+  $('undoBtn').addEventListener('click', () => { if (state !== 'play' || !history.length || undoLeft <= 0 || busy > 0) return; const prev = history.pop(); if (prev.length < tubes.length) prev.push([]); tubes = prev; moves = Math.max(0, moves - 1); undoLeft--; sel = -1; doneTubes = new Set(); tubes.forEach((tb, i) => { if (tb.length === CAP && tb.every((c) => c === tb[0])) doneTubes.add(i); }); updateUI(); });
+  $('addBtn').addEventListener('click', () => { if (state !== 'play' || addedTube) return; addedTube = true; tubes.push([]); history.forEach((h) => h.push([])); updateUI(); doLayout(); toast('Extra tube added!'); });
+  document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'z') $('undoBtn').click(); });
+
+  /* ---------------- Share to Story ---------------- */
+  function shareURL() {
+    let base = '';
+    try { base = window.top.location.origin; } catch { base = location.origin; }
+    return (!base || base === 'null') ? location.href : `${base}/#play-color-sort`;
+  }
+  function storyCard() {
+    const c = document.createElement('canvas'); c.width = 1080; c.height = 1920; const g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, 0, 1920); bg.addColorStop(0, '#1d2a6b'); bg.addColorStop(1, '#0b1026'); g.fillStyle = bg; g.fillRect(0, 0, 1080, 1920);
+    g.textAlign = 'center'; g.fillStyle = '#fff';
+    g.font = '900 110px Trebuchet MS, sans-serif'; g.fillText('COLOR SORT', 540, 260);
+    // the solved tubes, big
+    const solved = tubes.filter((tb) => tb.length === CAP).slice(0, 6);
+    const tw = 120, gap = 40, total = solved.length * tw + (solved.length - 1) * gap;
+    solved.forEach((tb, i) => {
+      const x = 540 - total / 2 + i * (tw + gap), y = 520;
+      g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 6; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 560); g.arc(x + tw / 2, y + 560, tw / 2, Math.PI, 0, true); g.lineTo(x + tw, y); g.stroke();
+      tb.forEach((col, s) => { g.fillStyle = COLORS[col]; g.beginPath(); g.arc(x + tw / 2, y + 560 - s * 118, 50, 0, TAU); g.fill(); });
+    });
+    g.fillStyle = '#ffd166'; g.font = '900 150px Trebuchet MS, sans-serif'; g.fillText(`LEVEL ${level}`, 540, 1400);
+    g.fillStyle = '#fff'; g.font = '800 58px Trebuchet MS, sans-serif'; g.fillText(`cleared in ${moves} moves`, 540, 1500);
+    g.fillText('Can you do it in fewer?', 540, 1580);
+    g.font = '700 44px Trebuchet MS, sans-serif'; g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText('Play free → devingundaniya.com', 540, 1780);
+    return c;
+  }
+  $('shareBtn').addEventListener('click', () => {
+    const url = shareURL(), text = `I cleared level ${level} of Color Sort in ${moves} moves 🧪 Can you do better?`;
+    storyCard().toBlob(async (blob) => {
+      if (!blob) return toast('Could not make the card');
+      const file = new File([blob], 'color-sort-level.png', { type: 'image/png' });
+      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: `${text} ${url}` }); return; } } catch { return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'color-sort-level.png'; document.body.appendChild(a); a.click(); a.remove();
+      try { await navigator.clipboard.writeText(`${text} ${url}`); } catch { /* clipboard blocked */ }
+      toast('Story card saved — link copied!');
+    }, 'image/png');
+  });
+})();
+</script>
+</body>
+</html>

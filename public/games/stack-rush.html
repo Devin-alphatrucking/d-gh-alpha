@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#120b2e">
+<title>Stack Rush</title>
+<meta name="description" content="Tap to drop sliding blocks and build the tallest tower. Nail perfect drops for combos, then share your score to your Story.">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #120b2e; color: #fff;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent; touch-action: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 0; right: 0; z-index: 5; text-align: center; pointer-events: none; }
+  .score { font-size: clamp(56px, 16vmin, 96px); font-weight: 900; line-height: 1; text-shadow: 0 6px 24px rgba(0,0,0,.35); opacity: 0; transition: opacity .3s; }
+  .score.on { opacity: 1; }
+  .score.pop { animation: pop .3s cubic-bezier(.3,1.8,.5,1); }
+  @keyframes pop { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
+  .combo { margin-top: 6px; font-size: 15px; font-weight: 900; letter-spacing: .18em; color: #ffe26b; opacity: 0; transition: opacity .2s; }
+  .combo.on { opacity: 1; }
+  .icon { position: fixed; z-index: 6; top: max(14px, env(safe-area-inset-top)); right: 14px; width: 42px; height: 42px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.25); color: #fff; font-size: 18px; cursor: pointer; }
+  .screen { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px;
+    text-align: center; opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s linear .35s; }
+  .screen.show { opacity: 1; visibility: visible; transition: opacity .35s; }
+  .title { font-size: clamp(48px, 13vmin, 88px); font-weight: 900; line-height: .9; letter-spacing: -.02em; text-shadow: 0 8px 0 rgba(0,0,0,.2); }
+  .title span { display: block; background: linear-gradient(90deg, #ff5ea8, #ffd23f, #3ee8b5); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tap { font-size: 18px; font-weight: 800; letter-spacing: .2em; animation: breathe 1.4s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: .35; } }
+  .sub { font-size: 14px; opacity: .75; }
+  .card { background: rgba(10,6,30,.82); border: 1px solid rgba(255,255,255,.14); border-radius: 26px; padding: 26px 24px; width: min(340px, 92vw);
+    box-shadow: 0 30px 80px rgba(0,0,0,.5); transform: translateY(20px) scale(.92); transition: transform .5s cubic-bezier(.2,1.5,.4,1); }
+  .screen.show .card { transform: none; }
+  .big { font-size: 84px; font-weight: 900; line-height: 1; background: linear-gradient(180deg, #fff, #ffd23f); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .label { font-size: 12px; letter-spacing: .25em; opacity: .6; margin-top: 4px; }
+  .newbest { display: inline-block; margin-top: 10px; padding: 4px 12px; border-radius: 99px; background: #3ee8b5; color: #0b1a14; font-weight: 900; font-size: 12px; letter-spacing: .15em; }
+  .hide { display: none !important; }
+  .btn { width: 100%; margin-top: 10px; padding: 14px; border-radius: 16px; border: 0; cursor: pointer; font: inherit; font-weight: 900; font-size: 16px; letter-spacing: .08em; }
+  .btn.main { background: linear-gradient(90deg, #ff5ea8, #ffb03b); color: #fff; box-shadow: 0 10px 30px -8px rgba(255,94,168,.8); }
+  .btn.ghost { background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.2); }
+  .btn:active { transform: scale(.97); }
+  .toast { position: fixed; left: 50%; bottom: 30px; translate: -50% 0; z-index: 20; padding: 10px 16px; border-radius: 12px; background: #fff; color: #111; font-weight: 800;
+    font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud"><div class="score" id="score">0</div><div class="combo" id="combo"></div></div>
+<button class="icon" id="mute" aria-label="Toggle sound">🔊</button>
+
+<div class="screen show" id="menu">
+  <div class="title">STACK<span>RUSH</span></div>
+  <div class="sub">Tap to drop. Stack it perfect.</div>
+  <div class="tap">TAP TO PLAY</div>
+  <div class="sub" id="menuBest"></div>
+</div>
+
+<div class="screen" id="over">
+  <div class="card">
+    <div class="label">TOWER HEIGHT</div>
+    <div class="big" id="final">0</div>
+    <div class="sub" id="overLine"></div>
+    <div class="newbest hide" id="newBest">NEW BEST!</div>
+    <button class="btn main" id="shareBtn">📸 SHARE TO STORY</button>
+    <button class="btn ghost" id="againBtn">PLAY AGAIN</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, String(v)); } catch { /* storage unavailable */ } },
+  };
+  const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2400); };
+
+  /* ---------------- Sound (Web Audio) ---------------- */
+  let ac = null, muted = store.get('stack_muted', '0') === '1';
+  const unlock = () => { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { ac = null; } } if (ac && ac.state === 'suspended') ac.resume(); };
+  function tone(f, d, type = 'sine', v = 0.15, slide) {
+    if (!ac || muted) return;
+    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + d + 0.02);
+  }
+  const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+  const sfx = {
+    drop: (c) => tone(330 * Math.pow(2, SCALE[Math.min(c, 10)] / 12), 0.16, 'triangle', 0.16),
+    perfect: (c) => { const b = 523 * Math.pow(2, SCALE[Math.min(c, 8)] / 12); tone(b, 0.12, 'sine', 0.14); setTimeout(() => tone(b * 1.5, 0.18, 'sine', 0.12), 70); },
+    cut: () => tone(180, 0.18, 'sawtooth', 0.06, 70),
+    over: () => { tone(300, 0.5, 'sawtooth', 0.08, 60); tone(90, 0.6, 'sine', 0.2, 40); },
+  };
+  $('mute').textContent = muted ? '🔇' : '🔊';
+  $('mute').addEventListener('pointerdown', (e) => { e.stopPropagation(); unlock(); muted = !muted; store.set('stack_muted', muted ? '1' : '0'); $('mute').textContent = muted ? '🔇' : '🔊'; });
+
+  /* ---------------- Canvas ---------------- */
+  const cv = $('c'), ctx = cv.getContext('2d');
+  const W = 400, BH = 34, DEPTH = 16, BASE_W = 230;
+  let DPR = 1, CW = 0, CH = 0, S = 1, VH = 720, OX = 0;
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1); CW = innerWidth; CH = innerHeight;
+    cv.width = CW * DPR; cv.height = CH * DPR;
+    S = Math.min(CW / W, CH / 640); VH = CH / S; OX = (CW - W * S) / 2;
+  }
+  addEventListener('resize', resize); resize();
+
+  /* ---------------- State ---------------- */
+  let state = 'menu', blocks = [], debris = [], parts = [], rings = [], texts = [];
+  let cur = null, level = 0, combo = 0, camY = 0, hue0 = rand(0, 360), shake = 0, t = 0;
+  let best = parseInt(store.get('stack_best', '0'), 10) || 0;
+  $('menuBest').textContent = best ? `BEST ${best}` : '';
+
+  const colorOf = (i, light = 0) => `hsl(${(hue0 + i * 8) % 360}, 75%, ${58 + light}%)`;
+
+  function reset() {
+    blocks = [{ x: (W - BASE_W) / 2, w: BASE_W, y: 0, i: 0 }];
+    debris = []; parts = []; rings = []; texts = [];
+    level = 0; combo = 0; camY = 0; hue0 = rand(0, 360);
+    spawn();
+    setScore(false);
+  }
+  function spawn() {
+    const top = blocks[blocks.length - 1];
+    const fromLeft = blocks.length % 2 === 0;
+    const speed = clamp(150 + level * 7, 150, 430);
+    cur = { x: fromLeft ? -top.w : W, w: top.w, y: top.y + BH, i: blocks.length, vx: fromLeft ? speed : -speed };
+  }
+  function setScore(pop) {
+    const s = $('score'); s.textContent = level;
+    if (pop) { s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); }
+  }
+
+  function drop() {
+    if ((state !== 'play' && state !== 'menu') || !cur) return;
+    const demo = state === 'menu';
+    const top = blocks[blocks.length - 1];
+    const diff = cur.x - top.x;
+    if (Math.abs(diff) < 6) {
+      // Perfect: snap, keep full width, build combo; every 3rd perfect grows the block back a little
+      cur.x = top.x; combo++;
+      if (combo >= 3) { const grow = Math.min(10, BASE_W - cur.w); cur.x -= grow / 2; cur.w += grow; }
+      rings.push({ x: cur.x + cur.w / 2, y: cur.y + BH / 2, w: cur.w, life: 0 });
+      texts.push({ text: combo > 1 ? `PERFECT ×${combo}` : 'PERFECT', y: cur.y + BH, life: 0 });
+      sfx.perfect(combo);
+      burst(cur.x + cur.w / 2, cur.y + BH, 16, colorOf(cur.i, 15));
+    } else {
+      const l = Math.max(cur.x, top.x), r = Math.min(cur.x + cur.w, top.x + top.w);
+      const keep = r - l;
+      if (keep <= 0) { // missed completely
+        debris.push({ ...cur, vx: cur.vx * 0.3, vy: 0, rot: 0, vr: rand(-2, 2) });
+        cur = null; return gameOver();
+      }
+      const cutX = cur.x < top.x ? cur.x : r, cutW = cur.w - keep;
+      debris.push({ x: cutX, w: cutW, y: cur.y, i: cur.i, vx: (cur.x < top.x ? -60 : 60), vy: 0, rot: 0, vr: (cur.x < top.x ? -1 : 1) * rand(1.5, 3) });
+      cur.x = l; cur.w = keep; combo = 0;
+      sfx.cut(); shake = 4;
+    }
+    blocks.push({ x: cur.x, w: cur.w, y: cur.y, i: cur.i, squash: 1 });
+    level++; setScore(true);
+    if (demo) { spawn(); return; }
+    sfx.drop(combo);
+    $('combo').textContent = combo > 1 ? `🔥 COMBO ×${combo}` : '';
+    $('combo').classList.toggle('on', combo > 1);
+    spawn();
+  }
+
+  function burst(x, y, n, color) {
+    for (let k = 0; k < n; k++) { const a = rand(0, Math.PI * 2), s = rand(40, 200); parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s + 60, life: 0, max: rand(0.4, 0.8), size: rand(3, 6), color }); }
+  }
+
+  function gameOver() {
+    state = 'over'; shake = 10; sfx.over();
+    const isBest = level > best;
+    if (isBest) { best = level; store.set('stack_best', best); }
+    setTimeout(() => {
+      $('final').textContent = level;
+      $('overLine').textContent = level >= 50 ? 'Absolute skyscraper 🏙️' : level >= 25 ? 'That tower is tall!' : level >= 10 ? 'Nice stack — go higher!' : 'Warm-up round. Again?';
+      $('newBest').classList.toggle('hide', !isBest);
+      $('over').classList.add('show');
+      $('score').classList.remove('on'); $('combo').classList.remove('on');
+    }, 900);
+  }
+
+  function start() {
+    unlock(); reset(); state = 'play';
+    $('menu').classList.remove('show'); $('over').classList.remove('show');
+    $('score').classList.add('on');
+  }
+
+  /* ---------------- Update & draw ---------------- */
+  function update(dt) {
+    t += dt;
+    if ((state === 'play' || state === 'menu') && cur) {
+      cur.x += cur.vx * dt;
+      const min = -cur.w * 0.6, max = W - cur.w * 0.4;
+      if (cur.x < min) { cur.x = min; cur.vx = Math.abs(cur.vx); }
+      if (cur.x > max) { cur.x = max; cur.vx = -Math.abs(cur.vx); }
+      // attract mode: the menu builds a demo tower with perfect drops, then starts over
+      if (state === 'menu') { const top = blocks[blocks.length - 1]; if (level >= 28) reset(); else if (Math.abs(cur.x - top.x) < 4) drop(); }
+    }
+    const topY = (cur ? cur.y : blocks[blocks.length - 1].y);
+    const target = Math.max(0, topY - VH * 0.45);
+    camY += (target - camY) * (1 - Math.exp(-dt * 4));
+    for (const d of debris) { d.vy -= 1400 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.rot += d.vr * dt; }
+    debris = debris.filter((d) => d.y > camY - 400);
+    for (const p of parts) { p.life += dt; p.vy -= 500 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+    parts = parts.filter((p) => p.life < p.max);
+    for (const r of rings) r.life += dt; rings = rings.filter((r) => r.life < 0.6);
+    for (const x of texts) x.life += dt; texts = texts.filter((x) => x.life < 0.9);
+    for (const b of blocks) if (b.squash !== undefined) b.squash += (1 - b.squash) * (1 - Math.exp(-dt * 14));
+    shake *= Math.exp(-dt * 10);
+  }
+
+  // world y grows upward from the base; screen y = ground - (y - camY)
+  const groundScreen = () => VH - 70;
+  const sy = (y) => groundScreen() - (y - camY);
+
+  function drawBlock(b, alpha = 1, rot = 0) {
+    const x = b.x, y = sy(b.y), w = b.w;
+    ctx.save(); ctx.globalAlpha = alpha;
+    if (rot) { ctx.translate(x + w / 2, y - BH / 2); ctx.rotate(rot); ctx.translate(-(x + w / 2), -(y - BH / 2)); }
+    // top face
+    ctx.fillStyle = colorOf(b.i, 14);
+    ctx.beginPath(); ctx.moveTo(x, y - BH); ctx.lineTo(x + DEPTH, y - BH - DEPTH * 0.6); ctx.lineTo(x + w + DEPTH, y - BH - DEPTH * 0.6); ctx.lineTo(x + w, y - BH); ctx.closePath(); ctx.fill();
+    // side face
+    ctx.fillStyle = colorOf(b.i, -14);
+    ctx.beginPath(); ctx.moveTo(x + w, y - BH); ctx.lineTo(x + w + DEPTH, y - BH - DEPTH * 0.6); ctx.lineTo(x + w + DEPTH, y - DEPTH * 0.6); ctx.lineTo(x + w, y); ctx.closePath(); ctx.fill();
+    // front face with soft gradient
+    const g = ctx.createLinearGradient(0, y - BH, 0, y);
+    g.addColorStop(0, colorOf(b.i, 4)); g.addColorStop(1, colorOf(b.i, -6));
+    ctx.fillStyle = g; ctx.fillRect(x, y - BH, w, BH);
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    // sky shifts with height
+    const h = (hue0 + level * 4) % 360;
+    const bg = ctx.createLinearGradient(0, 0, 0, CH);
+    bg.addColorStop(0, `hsl(${(h + 200) % 360}, 55%, ${clamp(22 - level * 0.2, 6, 22)}%)`);
+    bg.addColorStop(1, `hsl(${(h + 260) % 360}, 60%, ${clamp(34 - level * 0.25, 10, 34)}%)`);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, CW, CH);
+    // stars appear as you climb
+    const starA = clamp(level / 30, 0, 0.8);
+    if (starA > 0) { ctx.fillStyle = `rgba(255,255,255,${starA})`; for (let k = 0; k < 60; k++) { const x = (k * 97.3 + 13) % CW, y = ((k * 61.7) + camY * 0.2 * S) % CH; ctx.fillRect(x, y, 2, 2); } }
+
+    const sx = shake ? rand(-shake, shake) : 0;
+    ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * (OX + sx), 0);
+    // ground
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-200, sy(0) , W + 400, 400);
+    for (const b of blocks) { if (sy(b.y) > -60 && sy(b.y) - BH < VH + 60) drawBlock(b); }
+    for (const d of debris) drawBlock(d, 0.9, d.rot);
+    if (cur && (state === 'play' || state === 'menu')) {
+      drawBlock(cur);
+      // guide line to help timing
+      const top = blocks[blocks.length - 1];
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.setLineDash([6, 6]); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(top.x, sy(top.y) - BH); ctx.lineTo(top.x, sy(cur.y) - BH); ctx.moveTo(top.x + top.w, sy(top.y) - BH); ctx.lineTo(top.x + top.w, sy(cur.y) - BH); ctx.stroke(); ctx.setLineDash([]);
+    }
+    for (const r of rings) { const k = r.life / 0.6; ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth = 3; ctx.strokeRect(r.x - r.w / 2 - k * 24, sy(r.y) - BH / 2 - 4 - k * 12, r.w + k * 48, BH * 0.6 + 8 + k * 24); }
+    for (const p of parts) { ctx.globalAlpha = 1 - p.life / p.max; ctx.fillStyle = p.color; ctx.fillRect(p.x, sy(p.y), p.size, p.size); }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'center'; ctx.font = '900 22px Trebuchet MS, sans-serif';
+    for (const x of texts) { const k = x.life / 0.9; ctx.globalAlpha = 1 - k; ctx.fillStyle = '#ffe26b'; ctx.fillText(x.text, W / 2, sy(x.y) - 30 - k * 40); }
+    ctx.globalAlpha = 1;
+  }
+
+  let last = performance.now();
+  function frame(now) { const dt = Math.min(0.033, (now - last) / 1000); last = now; if (state !== 'paused') update(dt); draw(); requestAnimationFrame(frame); }
+  reset(); state = 'menu'; requestAnimationFrame(frame);
+
+  /* ---------------- Input ---------------- */
+  addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    if (state === 'menu') start(); else if (state === 'play') drop();
+  });
+  addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (e.repeat) return; if (state === 'menu') start(); else if (state === 'play') drop(); else if (state === 'over' && $('over').classList.contains('show')) start(); }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') state = 'paused'; else if (!document.hidden && state === 'paused') state = 'play'; });
+  $('againBtn').addEventListener('click', start);
+
+  /* ---------------- Share to Story (1080×1920 card) ---------------- */
+  function shareURL() {
+    let base = '';
+    try { base = window.top.location.origin; } catch { base = location.origin; }
+    return (!base || base === 'null') ? location.href : `${base}/#play-stack-rush`;
+  }
+  function storyCard() {
+    const c = document.createElement('canvas'); c.width = 1080; c.height = 1920; const g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, 0, 1920); bg.addColorStop(0, '#1a0f45'); bg.addColorStop(1, '#5b1f6e'); g.fillStyle = bg; g.fillRect(0, 0, 1080, 1920);
+    // the player's actual tower (last 14 blocks), drawn big
+    const shown = blocks.slice(-14), bw = 2.4;
+    shown.forEach((b, k) => {
+      const y = 1500 - k * 70, x = 540 - (W / 2 - b.x) * bw, w = b.w * bw;
+      g.fillStyle = colorOf(b.i, 14); g.beginPath(); g.moveTo(x, y - 70); g.lineTo(x + 34, y - 90); g.lineTo(x + w + 34, y - 90); g.lineTo(x + w, y - 70); g.fill();
+      g.fillStyle = colorOf(b.i, -14); g.beginPath(); g.moveTo(x + w, y - 70); g.lineTo(x + w + 34, y - 90); g.lineTo(x + w + 34, y - 20); g.lineTo(x + w, y); g.fill();
+      g.fillStyle = colorOf(b.i, 0); g.fillRect(x, y - 70, w, 70);
+    });
+    g.textAlign = 'center'; g.fillStyle = '#fff';
+    g.font = '900 96px Trebuchet MS, sans-serif'; g.fillText('STACK RUSH', 540, 260);
+    g.font = '900 360px Trebuchet MS, sans-serif'; g.fillStyle = '#ffd23f'; g.fillText(String(level), 540, 640);
+    g.font = '800 54px Trebuchet MS, sans-serif'; g.fillStyle = '#fff'; g.fillText('blocks tall — can you beat me?', 540, 740);
+    g.font = '700 44px Trebuchet MS, sans-serif'; g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText('Play free → devingundaniya.com', 540, 1760);
+    return c;
+  }
+  $('shareBtn').addEventListener('click', () => {
+    const url = shareURL(), text = `I built a ${level}-block tower in Stack Rush 🏗️ Can you beat me?`;
+    storyCard().toBlob(async (blob) => {
+      if (!blob) return toast('Could not make the card');
+      const file = new File([blob], 'stack-rush-score.png', { type: 'image/png' });
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: `${text} ${url}` }); return; }
+      } catch { return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'stack-rush-score.png'; document.body.appendChild(a); a.click(); a.remove();
+      try { await navigator.clipboard.writeText(`${text} ${url}`); } catch { /* clipboard blocked */ }
+      toast('Story card saved — link copied!');
+    }, 'image/png');
+  });
+})();
+</script>
+</body>
+</html>

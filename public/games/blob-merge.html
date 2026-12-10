@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#fff3e6">
+<title>Blob Merge</title>
+<meta name="description" content="Drop cute blobs into the jar. Two of the same merge into a bigger one. Reach the giant blob and share your score to your Story.">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #fff3e6; color: #2b1d3a;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent; touch-action: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 14px; right: 66px; z-index: 5; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+  .pill { background: #fff; border: 3px solid #2b1d3a; border-radius: 16px; padding: 6px 14px; font-weight: 900; box-shadow: 0 4px 0 #2b1d3a; }
+  .pill small { display: block; font-size: 10px; letter-spacing: .2em; opacity: .55; }
+  .pill b { font-size: 26px; line-height: 1; }
+  .pill.pop b { animation: pop .3s cubic-bezier(.3,1.8,.5,1); display: inline-block; }
+  @keyframes pop { 0% { transform: scale(1.4); } 100% { transform: scale(1); } }
+  .icon { position: fixed; z-index: 6; top: max(12px, env(safe-area-inset-top)); right: 14px; width: 44px; height: 44px; border-radius: 14px;
+    border: 3px solid #2b1d3a; background: #fff; font-size: 18px; cursor: pointer; box-shadow: 0 4px 0 #2b1d3a; }
+  .screen { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 22px; background: rgba(43,29,58,.35);
+    opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s linear .35s; }
+  .screen.show { opacity: 1; visibility: visible; transition: opacity .35s; }
+  .card { background: #fffaf3; border: 4px solid #2b1d3a; border-radius: 28px; padding: 24px 22px; width: min(350px, 94vw); text-align: center;
+    box-shadow: 0 10px 0 #2b1d3a; transform: translateY(24px) scale(.9) rotate(-2deg); transition: transform .5s cubic-bezier(.2,1.5,.4,1); }
+  .screen.show .card { transform: rotate(-1deg); }
+  .title { font-size: 52px; font-weight: 900; line-height: .95; color: #ff5e8a; -webkit-text-stroke: 3px #2b1d3a; text-shadow: 0 6px 0 #2b1d3a; }
+  .title span { color: #ffc93c; display: block; }
+  .sub { margin-top: 10px; font-size: 15px; font-weight: 700; opacity: .8; }
+  .ladder { display: flex; justify-content: center; align-items: flex-end; gap: 3px; margin: 14px 0 4px; }
+  .ladder canvas { position: static; width: auto; height: auto; }
+  .big { font-size: 70px; font-weight: 900; line-height: 1; color: #ff5e8a; -webkit-text-stroke: 3px #2b1d3a; }
+  .newbest { display: inline-block; margin-top: 8px; padding: 4px 12px; border-radius: 99px; background: #3ee8b5; border: 2px solid #2b1d3a; font-weight: 900; font-size: 12px; letter-spacing: .15em; }
+  .hide { display: none !important; }
+  .btn { width: 100%; margin-top: 12px; padding: 14px; border-radius: 16px; border: 3px solid #2b1d3a; cursor: pointer; font: inherit; font-weight: 900; font-size: 16px;
+    letter-spacing: .06em; box-shadow: 0 5px 0 #2b1d3a; }
+  .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #2b1d3a; }
+  .btn.main { background: #ff5e8a; color: #fff; }
+  .btn.alt { background: #ffc93c; color: #2b1d3a; }
+  .btn.ghost { background: #fff; color: #2b1d3a; }
+  .toast { position: fixed; left: 50%; bottom: 30px; translate: -50% 0; z-index: 20; padding: 10px 16px; border-radius: 12px; background: #2b1d3a; color: #fff; font-weight: 800;
+    font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud">
+  <div class="pill" id="scorePill"><small>SCORE</small><b id="score">0</b></div>
+  <div class="pill"><small>BEST</small><b id="best">0</b></div>
+</div>
+<button class="icon" id="mute" aria-label="Toggle sound">🔊</button>
+
+<div class="screen show" id="menu">
+  <div class="card">
+    <div class="title">BLOB<span>MERGE</span></div>
+    <div class="ladder" id="ladder"></div>
+    <div class="sub">Drop blobs. Two of the same = one bigger blob.<br>Don't let them pile over the line!</div>
+    <button class="btn main" id="playBtn">PLAY</button>
+  </div>
+</div>
+
+<div class="screen" id="over">
+  <div class="card">
+    <div class="sub" style="margin:0">JAR'S FULL!</div>
+    <div class="big" id="final">0</div>
+    <div class="sub" id="overLine"></div>
+    <div class="newbest hide" id="newBest">NEW BEST!</div>
+    <button class="btn alt" id="shareBtn">📸 SHARE TO STORY</button>
+    <button class="btn main" id="againBtn">PLAY AGAIN</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const TAU = Math.PI * 2;
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, String(v)); } catch { /* storage unavailable */ } },
+  };
+  const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2400); };
+
+  /* ---------------- Sound ---------------- */
+  let ac = null, muted = store.get('blob_muted', '0') === '1';
+  const unlock = () => { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { ac = null; } } if (ac && ac.state === 'suspended') ac.resume(); };
+  function tone(f, d, type = 'sine', v = 0.15, slide) {
+    if (!ac || muted) return;
+    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + d + 0.02);
+  }
+  const sfx = {
+    drop: () => tone(520, 0.08, 'triangle', 0.08, 380),
+    merge: (lv) => { const f = 300 * Math.pow(2, lv / 5); tone(f, 0.14, 'sine', 0.16, f * 1.6); setTimeout(() => tone(f * 1.5, 0.12, 'triangle', 0.08), 60); },
+    mega: () => [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => tone(f, 0.25, 'triangle', 0.12), i * 70)),
+    warn: () => tone(880, 0.06, 'square', 0.04),
+    over: () => { tone(400, 0.5, 'sawtooth', 0.08, 80); tone(120, 0.6, 'sine', 0.2, 50); },
+  };
+  $('mute').textContent = muted ? '🔇' : '🔊';
+  $('mute').addEventListener('pointerdown', (e) => { e.stopPropagation(); unlock(); muted = !muted; store.set('blob_muted', muted ? '1' : '0'); $('mute').textContent = muted ? '🔇' : '🔊'; });
+
+  /* ---------------- Blob types (smallest → giant) ---------------- */
+  const TYPES = [
+    { r: 15, c: '#ff8fab', s: 1 },   { r: 21, c: '#ffb45e', s: 3 },   { r: 28, c: '#ffe066', s: 6 },
+    { r: 36, c: '#8be46b', s: 10 },  { r: 44, c: '#4fd6c6', s: 15 },  { r: 53, c: '#5fa8ff', s: 21 },
+    { r: 63, c: '#9b7bff', s: 28 },  { r: 74, c: '#e46bff', s: 36 },  { r: 86, c: '#ff5e8a', s: 45 },
+    { r: 100, c: '#ffd23f', s: 66 },
+  ];
+  const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); const f = (v) => clamp(Math.round(v + k * (k > 0 ? 255 - v : v)), 0, 255); return `rgb(${f(n >> 16 & 255)},${f(n >> 8 & 255)},${f(n & 255)})`; };
+
+  /** Draw a cute blob: glossy body, eyes that look toward `look`, and a mood mouth. */
+  function drawBlob(g, x, y, r, lv, sq = 0, look = 0, blink = false) {
+    const T = TYPES[lv];
+    g.save(); g.translate(x, y); g.scale(1 + sq, 1 - sq);
+    const grad = g.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r);
+    grad.addColorStop(0, shade(T.c, 0.45)); grad.addColorStop(0.6, T.c); grad.addColorStop(1, shade(T.c, -0.25));
+    g.fillStyle = grad; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+    g.lineWidth = Math.max(2, r * 0.07); g.strokeStyle = '#2b1d3a'; g.stroke();
+    // gloss
+    g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.ellipse(-r * 0.38, -r * 0.45, r * 0.2, r * 0.12, -0.6, 0, TAU); g.fill();
+    // face
+    const ey = -r * 0.08, ex = r * 0.3, er = Math.max(2.2, r * 0.13);
+    for (const s of [-1, 1]) {
+      if (blink) { g.strokeStyle = '#2b1d3a'; g.lineWidth = Math.max(1.5, r * 0.05); g.beginPath(); g.moveTo(s * ex - er, ey); g.lineTo(s * ex + er, ey); g.stroke(); continue; }
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(s * ex, ey, er, 0, TAU); g.fill();
+      g.fillStyle = '#2b1d3a'; g.beginPath(); g.arc(s * ex + look * er * 0.35, ey + er * 0.25, er * 0.55, 0, TAU); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(s * ex + look * er * 0.35 + er * 0.2, ey, er * 0.18, 0, TAU); g.fill();
+    }
+    // cheeks + mouth (bigger blobs grin wider)
+    g.fillStyle = 'rgba(255,80,120,0.35)'; for (const s of [-1, 1]) { g.beginPath(); g.arc(s * r * 0.5, r * 0.15, r * 0.11, 0, TAU); g.fill(); }
+    g.strokeStyle = '#2b1d3a'; g.lineWidth = Math.max(1.5, r * 0.06); g.lineCap = 'round';
+    g.beginPath(); g.arc(0, r * 0.12, r * (0.12 + lv * 0.012), 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+    g.restore();
+  }
+
+  // Evolution ladder on the menu
+  TYPES.forEach((T, i) => { const c = document.createElement('canvas'); const s = Math.round(10 + i * 2.6); c.width = c.height = s * 2 * 2; c.style.width = c.style.height = `${s * 2}px`; const g = c.getContext('2d'); g.scale(2, 2); drawBlob(g, s, s, s - 2, i); $('ladder').appendChild(c); });
+
+  /* ---------------- Canvas & jar ---------------- */
+  const cv = $('c'), ctx = cv.getContext('2d');
+  const W = 400, H = 700, JL = 22, JR = 378, JB = 660, LINE = 170, DROP_Y = 110;
+  let DPR = 1, CW = 0, CH = 0, S = 1, OX = 0, OY = 0;
+  function resize() {
+    DPR = Math.min(2, devicePixelRatio || 1); CW = innerWidth; CH = innerHeight;
+    cv.width = CW * DPR; cv.height = CH * DPR;
+    S = Math.min(CW / W, (CH - 10) / H); OX = (CW - W * S) / 2; OY = (CH - H * S) / 2 + 10;
+  }
+  addEventListener('resize', resize); resize();
+
+  /* ---------------- State ---------------- */
+  let state = 'menu', blobs = [], parts = [], pops = [], aimX = W / 2, nextLv = 0, holdLv = 0, cooldown = 0, score = 0, overT = 0, warnT = 0, t = 0, maxLv = 0, id = 0;
+  let best = parseInt(store.get('blob_best', '0'), 10) || 0;
+  $('best').textContent = best;
+  const pickLv = () => { const r = Math.random(); return r < 0.32 ? 0 : r < 0.6 ? 1 : r < 0.82 ? 2 : r < 0.95 ? 3 : 4; };
+
+  function reset() {
+    blobs = []; parts = []; pops = []; score = 0; overT = 0; maxLv = 0; cooldown = 0;
+    holdLv = pickLv(); nextLv = pickLv(); setScore(false);
+  }
+  function setScore(pop) {
+    $('score').textContent = score;
+    if (pop) { const p = $('scorePill'); p.classList.remove('pop'); void p.offsetWidth; p.classList.add('pop'); }
+  }
+  function dropBlob() {
+    if (state !== 'play' || cooldown > 0) return;
+    const r = TYPES[holdLv].r;
+    const x = clamp(aimX, JL + r, JR - r);
+    blobs.push({ id: id++, lv: holdLv, x, y: DROP_Y, vx: rand(-8, 8), vy: 60, r, sq: -0.15, sqv: 0, born: t, merged: false, blink: rand(1, 5) });
+    holdLv = nextLv; nextLv = pickLv(); cooldown = 0.5; sfx.drop();
+  }
+
+  function burst(x, y, n, color, speed = 260) {
+    for (let k = 0; k < n; k++) { const a = rand(0, TAU), s = rand(60, speed); parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0, max: rand(0.4, 0.8), r: rand(3, 7), c: color }); }
+  }
+
+  /* ---------------- Physics ---------------- */
+  function step(dt) {
+    for (const b of blobs) {
+      b.vy += 1500 * dt; b.vx *= 0.995;
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.x - b.r < JL) { b.x = JL + b.r; b.vx = Math.abs(b.vx) * 0.25; }
+      if (b.x + b.r > JR) { b.x = JR - b.r; b.vx = -Math.abs(b.vx) * 0.25; }
+      if (b.y + b.r > JB) { b.y = JB - b.r; if (b.vy > 120) b.sqv += b.vy / 900; b.vy = -b.vy * 0.15; b.vx *= 0.9; }
+    }
+    const merges = [];
+    for (let i = 0; i < blobs.length; i++) {
+      const a = blobs[i]; if (a.merged) continue;
+      for (let j = i + 1; j < blobs.length; j++) {
+        const b = blobs[j]; if (b.merged) continue;
+        const dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy, min = a.r + b.r;
+        if (d2 >= min * min) continue;
+        const d = Math.sqrt(d2) || 0.01;
+        if (a.lv === b.lv) { a.merged = b.merged = true; merges.push([a, b]); break; }
+        const nx = dx / d, ny = dy / d, over = min - d;
+        const ma = a.r * a.r, mb = b.r * b.r, im = 1 / ma + 1 / mb;
+        a.x -= nx * over * (1 / ma) / im; a.y -= ny * over * (1 / ma) / im;
+        b.x += nx * over * (1 / mb) / im; b.y += ny * over * (1 / mb) / im;
+        const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+        if (vn < 0) { const jimp = -(1.15) * vn / im; a.vx -= jimp * nx / ma; a.vy -= jimp * ny / ma; b.vx += jimp * nx / mb; b.vy += jimp * ny / mb; }
+      }
+    }
+    for (const [a, b] of merges) merge(a, b);
+    if (merges.length) blobs = blobs.filter((b) => !b.merged);
+  }
+
+  function merge(a, b) {
+    const x = (a.x * a.r * a.r + b.x * b.r * b.r) / (a.r * a.r + b.r * b.r), y = (a.y + b.y) / 2;
+    if (a.lv === TYPES.length - 1) { // two giants: both vanish in a celebration
+      score += 200; burst(x, y, 50, TYPES[a.lv].c, 420); pops.push({ x, y, text: 'MEGA! +200', life: 0 }); sfx.mega(); setScore(true); return;
+    }
+    const lv = a.lv + 1, T = TYPES[lv];
+    blobs.push({ id: id++, lv, x, y, vx: (a.vx + b.vx) / 2, vy: Math.min(a.vy, b.vy) - 120, r: T.r * 0.6, grow: T.r, sq: 0.25, sqv: 0, born: t, merged: false, blink: rand(1, 5) });
+    score += T.s; maxLv = Math.max(maxLv, lv);
+    burst(x, y, 10 + lv * 2, T.c);
+    pops.push({ x, y, text: `+${T.s}`, life: 0 });
+    sfx.merge(lv); setScore(true);
+    if (lv === TYPES.length - 1) { pops.push({ x, y: y - 40, text: 'GIANT BLOB!', life: 0 }); sfx.mega(); }
+  }
+
+  function update(dt) {
+    t += dt; cooldown = Math.max(0, cooldown - dt);
+    if (state === 'play' || state === 'ending') {
+      const sub = 4;
+      for (let k = 0; k < sub; k++) step(dt / sub);
+      for (const b of blobs) {
+        if (b.grow && b.r < b.grow) b.r = Math.min(b.grow, b.r + b.grow * dt * 5);
+        b.sqv += (-180 * b.sq - 10 * b.sqv) * dt; b.sq += b.sqv * dt;
+        b.blink -= dt; if (b.blink < -0.12) b.blink = rand(2, 6);
+      }
+      // danger: settled blobs above the line for 2 s → game over
+      if (state === 'play') {
+        const danger = blobs.some((b) => t - b.born > 1.2 && b.y - b.r < LINE && Math.abs(b.vy) < 120);
+        if (danger) { overT += dt; warnT -= dt; if (warnT <= 0) { warnT = 0.35; sfx.warn(); } } else overT = Math.max(0, overT - dt * 2);
+        if (overT > 2) gameOver();
+      }
+    }
+    for (const p of parts) { p.life += dt; p.vy += 600 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+    parts = parts.filter((p) => p.life < p.max);
+    for (const p of pops) p.life += dt; pops = pops.filter((p) => p.life < 1);
+  }
+
+  /* ---------------- Draw ---------------- */
+  function draw() {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const bg = ctx.createLinearGradient(0, 0, 0, CH); bg.addColorStop(0, '#fff3e6'); bg.addColorStop(1, '#ffd9e4');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, CW, CH);
+    // confetti-dot wallpaper
+    ctx.fillStyle = 'rgba(255,94,138,0.12)'; for (let k = 0; k < 40; k++) { ctx.beginPath(); ctx.arc((k * 89.3) % CW, (k * 53.1 + t * 8) % CH, 4, 0, TAU); ctx.fill(); }
+
+    ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * OX, DPR * OY);
+    // jar
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.strokeStyle = '#2b1d3a'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(JL - 6, 150); ctx.lineTo(JL - 6, JB + 6); ctx.quadraticCurveTo(JL - 6, JB + 16, JL + 10, JB + 16); ctx.lineTo(JR - 10, JB + 16); ctx.quadraticCurveTo(JR + 6, JB + 16, JR + 6, JB + 6); ctx.lineTo(JR + 6, 150); ctx.fill(); ctx.stroke();
+    // danger line
+    const dangerK = clamp(overT / 2, 0, 1);
+    ctx.strokeStyle = dangerK > 0 ? `rgba(255,60,90,${0.5 + 0.5 * Math.sin(t * 20)})` : 'rgba(43,29,58,0.25)';
+    ctx.setLineDash([10, 8]); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(JL, LINE); ctx.lineTo(JR, LINE); ctx.stroke(); ctx.setLineDash([]);
+
+    // aim guide + held blob
+    if (state === 'play') {
+      const r = TYPES[holdLv].r, x = clamp(aimX, JL + r, JR - r);
+      ctx.strokeStyle = 'rgba(43,29,58,0.2)'; ctx.lineWidth = 2; ctx.setLineDash([4, 8]);
+      ctx.beginPath(); ctx.moveTo(x, DROP_Y + r); ctx.lineTo(x, JB); ctx.stroke(); ctx.setLineDash([]);
+      ctx.globalAlpha = cooldown > 0 ? 0.45 : 1;
+      drawBlob(ctx, x, DROP_Y - 30 + Math.sin(t * 4) * 3, r, holdLv, 0, 0, false);
+      ctx.globalAlpha = 1;
+      // next preview
+      ctx.fillStyle = '#2b1d3a'; ctx.font = '900 12px Trebuchet MS'; ctx.textAlign = 'center'; ctx.fillText('NEXT', JR - 22, 40);
+      drawBlob(ctx, JR - 22, 66, 15, nextLv);
+    }
+
+    for (const b of blobs) drawBlob(ctx, b.x, b.y, b.r, b.lv, b.sq, clamp((aimX - b.x) / 200, -1, 1), b.blink < 0);
+    for (const p of parts) { ctx.globalAlpha = 1 - p.life / p.max; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'center';
+    for (const p of pops) {
+      ctx.globalAlpha = 1 - p.life; ctx.font = `900 ${p.text.length > 6 ? 26 : 22}px Trebuchet MS`;
+      ctx.lineWidth = 5; ctx.strokeStyle = '#2b1d3a'; ctx.strokeText(p.text, p.x, p.y - p.life * 50);
+      ctx.fillStyle = '#fff'; ctx.fillText(p.text, p.x, p.y - p.life * 50);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  let last = performance.now();
+  function frame(now) { const dt = Math.min(0.033, (now - last) / 1000); last = now; if (!document.hidden) update(dt); draw(); requestAnimationFrame(frame); }
+  reset(); requestAnimationFrame(frame);
+
+  /* ---------------- Flow ---------------- */
+  function start() {
+    unlock(); reset(); state = 'play';
+    $('menu').classList.remove('show'); $('over').classList.remove('show');
+  }
+  function gameOver() {
+    state = 'ending'; sfx.over();
+    const isBest = score > best; if (isBest) { best = score; store.set('blob_best', best); $('best').textContent = best; }
+    setTimeout(() => {
+      state = 'over';
+      $('final').textContent = score;
+      $('overLine').textContent = `Biggest blob: level ${maxLv + 1} of ${TYPES.length}`;
+      $('newBest').classList.toggle('hide', !isBest);
+      $('over').classList.add('show');
+    }, 900);
+  }
+
+  /* ---------------- Input: drag to aim, release to drop ---------------- */
+  const toWorldX = (cx) => (cx - OX) / S;
+  let dragging = false;
+  cv.addEventListener('pointerdown', (e) => { if (state !== 'play') return; unlock(); dragging = true; aimX = toWorldX(e.clientX); });
+  addEventListener('pointermove', (e) => { if (state === 'play' && (dragging || e.pointerType === 'mouse')) aimX = toWorldX(e.clientX); });
+  addEventListener('pointerup', (e) => { if (state === 'play' && dragging) { aimX = toWorldX(e.clientX); dropBlob(); } dragging = false; });
+  addEventListener('keydown', (e) => {
+    if (state !== 'play') { if ((e.key === 'Enter' || e.key === ' ') && state !== 'ending') { e.preventDefault(); start(); } return; }
+    if (e.key === 'ArrowLeft' || e.key === 'a') aimX -= 18;
+    if (e.key === 'ArrowRight' || e.key === 'd') aimX += 18;
+    if (e.key === ' ' || e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) dropBlob(); }
+    aimX = clamp(aimX, JL, JR);
+  });
+  $('playBtn').addEventListener('click', start);
+  $('againBtn').addEventListener('click', start);
+
+  /* ---------------- Share to Story ---------------- */
+  function shareURL() {
+    let base = '';
+    try { base = window.top.location.origin; } catch { base = location.origin; }
+    return (!base || base === 'null') ? location.href : `${base}/#play-blob-merge`;
+  }
+  function storyCard() {
+    const c = document.createElement('canvas'); c.width = 1080; c.height = 1920; const g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, 0, 1920); bg.addColorStop(0, '#fff3e6'); bg.addColorStop(1, '#ffc2d4'); g.fillStyle = bg; g.fillRect(0, 0, 1080, 1920);
+    g.textAlign = 'center'; g.lineJoin = 'round';
+    const big = (txt, y, size, fill) => { g.font = `900 ${size}px Trebuchet MS, sans-serif`; g.lineWidth = size * 0.12; g.strokeStyle = '#2b1d3a'; g.strokeText(txt, 540, y); g.fillStyle = fill; g.fillText(txt, 540, y); };
+    big('BLOB MERGE', 250, 120, '#ff5e8a');
+    drawBlob(g, 540, 820, 300, maxLv);
+    big(String(score), 1370, 230, '#ffc93c');
+    big('points — can you beat me?', 1490, 60, '#fff');
+    g.font = '700 44px Trebuchet MS, sans-serif'; g.fillStyle = '#2b1d3a'; g.fillText('Play free → devingundaniya.com', 540, 1780);
+    return c;
+  }
+  $('shareBtn').addEventListener('click', () => {
+    const url = shareURL(), text = `I scored ${score} in Blob Merge 🫧 Can you beat me?`;
+    storyCard().toBlob(async (blob) => {
+      if (!blob) return toast('Could not make the card');
+      const file = new File([blob], 'blob-merge-score.png', { type: 'image/png' });
+      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: `${text} ${url}` }); return; } } catch { return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'blob-merge-score.png'; document.body.appendChild(a); a.click(); a.remove();
+      try { await navigator.clipboard.writeText(`${text} ${url}`); } catch { /* clipboard blocked */ }
+      toast('Story card saved — link copied!');
+    }, 'image/png');
+  });
+})();
+</script>
+</body>
+</html>
